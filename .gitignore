@@ -1,0 +1,12 @@
+# Runtime / Secrets
+.env
+*.env
+*.log
+install.env
+admin.credentials
+
+# Ops
+tmp/
+__pycache__/
+*.pyc
+.DS_Store
