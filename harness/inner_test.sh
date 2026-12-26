@@ -167,6 +167,11 @@ if [ "${1:-}" = "compose" ]; then
               if [ -f "$STATE/db-initialized" ]; then echo 1; else echo 0; fi; exit 0 ;;
             *"id_default_group = 5"*)
               if [ -f "$STATE/superadmin" ]; then echo 1; else echo 0; fi; exit 0 ;;
+            *"SELECT COUNT(*) FROM fcs_configuration"*)
+              if [ -n "${MOCK_CONFIG_COUNT:-}" ]; then echo "$MOCK_CONFIG_COUNT"
+              elif [ -f "$STATE/seed-init" ]; then echo 55
+              else echo 5; fi
+              exit 0 ;;
             *"WHERE email"*) echo 0; exit 0 ;;
             *"INSERT INTO fcs_customer"*) touch "$STATE/superadmin"; exit 0 ;;
             *"UPDATE fcs_customer"*) touch "$STATE/superadmin"; exit 0 ;;
@@ -175,6 +180,8 @@ if [ "${1:-}" = "compose" ]; then
         foodcoopshop-app)
           case "$cmd" in
             *init-database.sh*) touch "$STATE/db-initialized"; echo "init-db $*" >> "$STATE/app.log"; exit 0 ;;
+            *InitDataSeed.php*) echo "seed-patch" >> "$STATE/app.log"; echo "patched"; exit 0 ;;
+            *"seeds run InitDataSeed"*) touch "$STATE/db-initialized" "$STATE/seed-init"; echo "InitDataSeed" >> "$STATE/app.log"; exit 0 ;;
             *AddTaxesGermanySeed*) echo "AddTaxesGermanySeed" >> "$STATE/app.log"; exit 0 ;;
             *"cat /app/.fcs_version"*) echo "${MOCK_FCS_VERSION:-4.3.1}"; exit 0 ;;
             *"php -r"*) echo '$2y$10$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234'; exit 0 ;;
@@ -303,8 +310,12 @@ ck_has "'EmailTransport'" "$I_APP/docker/config/credentials.php" "Credentials Em
 ck_has "'hostingEmail' => 'admin@hofladen.local'" "$I_APP/docker/config/credentials.php" "hostingEmail"
 ck_has "ADMIN_EMAIL=admin@hofladen.local" "$I_APP/admin.credentials" "Admin-E-Mail gespeichert"
 ck_has "ADMIN_PASSWORD=TestPass1234" "$I_APP/admin.credentials" "Admin-Passwort gespeichert"
-ck_has "init-database.sh de_DE" "$I_STATE/app.log" "DB-Init de_DE lief"
+ck_has "seed-patch" "$I_STATE/app.log" "Upstream-Seed-Patch lief"
+ck_has "InitDataSeed" "$I_STATE/app.log" "InitDataSeed lief"
+ck_has "migrations migrate -p Queue" "$I_STATE/migrations.log" "Queue-Migrationen liefen (frisch)"
+ck_has "migrations migrate" "$I_STATE/migrations.log" "App-Migrationen liefen (frisch)"
 ck_has "AddTaxesGermanySeed" "$I_STATE/app.log" "Steuer-Seed lief"
+ck_has "FCS_APP_ADDRESS" "$I_STATE/sql.log" "APP-Adresse initialisiert"
 ck_has "INSERT INTO fcs_customer" "$I_STATE/sql.log" "Superadmin-INSERT"
 ck_re "VALUES \(5, 'Hofladen', 'Admin', 'admin@hofladen.local', '\\\$2y\\\$" "$I_STATE/sql.log" "INSERT mit Gruppe 5 + Hash"
 ck_has "FCS_SELF_SERVICE_MODE_FOR_STOCK_PRODUCTS_ENABLED" "$I_STATE/sql.log" "Selbstbedienung aktiviert"
@@ -345,11 +356,11 @@ ck_has "'fullBaseUrl' => 'http://10.0.0.99:8080'" "$I_APP/docker/config/custom_c
 ck_lacks "UPSTREAM_TEMPLATE" "$I_APP/docker/config/custom_config.php" "kein Upstream-Template nach Update"
 ck_has "custom-secret-keep" "$I_APP/docker/secrets/mysql_fcsdbpass.txt" "Secret erhalten"
 ck_has "ADMIN_PASSWORD=TestPass1234" "$I_APP/admin.credentials" "Admin-Credentials erhalten"
-ck_has "migrations migrate --no-lock" "$I_STATE/migrations.log" "App-Migrationen liefen"
-ck_has "migrations migrate -p Queue" "$I_STATE/migrations.log" "Queue-Migrationen liefen"
+ck_has "migrations migrate --no-lock" "$I_STATE/migrations.log" "App-Migrationen liefen (Update)"
+ck_has "migrations migrate -p Queue" "$I_STATE/migrations.log" "Queue-Migrationen liefen (Update)"
 ck_has "schema_cache clear" "$I_STATE/migrations.log" "schema_cache clear"
 ck_has "cache clear_all" "$I_STATE/migrations.log" "cache clear_all"
-if [ -f "$I_STATE/app.log" ] && grep -Fq "init-database.sh" "$I_STATE/app.log"; then fail "DB wurde beim Update neu initialisiert"; else pass "DB-Init beim Update übersprungen"; fi
+if [ -f "$I_STATE/app.log" ] && grep -Fq "InitDataSeed" "$I_STATE/app.log"; then fail "DB wurde beim Update neu initialisiert"; else pass "DB-Init beim Update übersprungen"; fi
 ck_no_file "$I_STATE/superadmin.new" "kein neuer Superadmin" 2>/dev/null || true
 ck_has "backup sh /backup-script.sh" "$I_STATE/backup.log" "Backup vor Update versucht"
 ck_has "stop foodcoopshop-cron" "$I_STATE/compose.log" "Cron vor Migration gestoppt"
@@ -396,6 +407,13 @@ IN_LATEST=kaputt run_inner fallback >/dev/null 2>&1
 IN_KEEP=1 IN_UPDATE=1 IN_LATEST=kaputt run_inner fallback
 ck_exit 0 "$RC"
 ck_has "FCS_VERSION=4.3.1" "$I_APP/docker/.env" "gespeicherte Version bei API-Ausfall bleibt"
+
+# =============================================================================
+begin "Inner: Seed unvollständig (Upstream-Bug) → Abbruch statt HTTP 500"
+MOCK_CONFIG_COUNT=5 run_inner badseed
+ck_exit 1 "$RC"
+ck_out "InitDataSeed unvollständig" "$OUT"
+ck_out "5 Konfigurationen" "$OUT"
 
 # =============================================================================
 begin "Inner: Healthcheck schlägt fehl → Exit != 0 + Diagnose"

@@ -577,13 +577,47 @@ EOF
   ok "Superadmin angelegt: ${ADMIN_EMAIL}"
 }
 
+patch_upstream_seed() {
+  # Workaround für Upstream-Bug in FoodCoopShop v4.3.1: In config/Seeds/InitDataSeed.php
+  # steht am Ende des INSERT ein überzähliges Komma ("...3500),\n\";") → SQL-Syntaxfehler 1064.
+  # Der Seed bricht ab, alle FCS_*-Konfigurationen fehlen und die Startseite liefert HTTP 500.
+  # Der Patch ist idempotent und greift nur, wenn exakt dieses Muster vorhanden ist.
+  local result
+  result=$(compose exec -T foodcoopshop-app php -r '
+    $f = "config/Seeds/InitDataSeed.php";
+    if (!is_file($f)) { echo "missing"; exit(0); }
+    $s = file_get_contents($f);
+    if ($s === false) { echo "unreadable"; exit(0); }
+    $n = preg_replace("/\\),(\s*\";)/", ");\$1", $s);
+    if ($n === null) { echo "regex-error"; exit(0); }
+    if ($n === $s) { echo "unchanged"; exit(0); }
+    if (file_put_contents($f, $n) === false) { echo "write-failed"; exit(0); }
+    echo "patched";
+  ' 2>/dev/null | tr -d '[:space:]' || true)
+  case "$result" in
+    patched) info "Upstream-Seed-Fix angewendet (InitDataSeed.php, Release 4.3.1)" ;;
+    unchanged|missing) ;;
+    *) warn "Upstream-Seed-Fix nicht angewendet (${result:-keine Antwort}) – versuche es trotzdem" ;;
+  esac
+}
+
 init_database_if_needed() { # FRESH_VERSION
-  local fresh_version="$1" tables
+  local fresh_version="$1" tables config_count
   tables=$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='foodcoopshop' AND table_name='fcs_customer';" | tr -d '[:space:]' || true)
   if [ "${tables:-0}" = "0" ]; then
     info "Initialisiere Datenbank (de_DE, Migrationen, Seeds) – dauert 1–2 Minuten"
-    compose exec -T -u application foodcoopshop-app bash devtools/installation/init-database.sh de_DE \
-      || die "init-database.sh fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
+    patch_upstream_seed
+    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate -p Queue \
+      || die "Queue-Migrationen fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
+    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate \
+      || die "Datenbank-Migrationen fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
+    compose exec -T -u application foodcoopshop-app bash bin/cake seeds run InitDataSeed \
+      || die "InitDataSeed fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
+    config_count=$(db_query "SELECT COUNT(*) FROM fcs_configuration;" | tr -d '[:space:]' || true)
+    if [ "${config_count:-0}" -lt 40 ]; then
+      compose exec -T foodcoopshop-app sh -c 'tail -n 40 /app/logs/cli-error.log' >&2 2>/dev/null || true
+      die "InitDataSeed unvollständig (${config_count:-0} Konfigurationen) – Startseite würde mit HTTP 500 fehlschlagen"
+    fi
     info "Importiere deutsche Steuersätze"
     compose exec -T -u application foodcoopshop-app bash bin/cake seeds run AddTaxesGermanySeed \
       || die "AddTaxesGermanySeed fehlgeschlagen"
@@ -592,6 +626,7 @@ init_database_if_needed() { # FRESH_VERSION
     info "Setze Hofladen-Defaults (Selbstbedienung, Abholtag-Wahl, APP-Name, Bankdaten leeren)"
     db_query "UPDATE fcs_configuration SET value = 'Hofladen' WHERE name = 'FCS_APP_NAME';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '${ADMIN_EMAIL}' WHERE name = 'FCS_APP_EMAIL';" >/dev/null || true
+    db_query "UPDATE fcs_configuration SET value = '' WHERE name = 'FCS_APP_ADDRESS';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '1' WHERE name = 'FCS_SELF_SERVICE_MODE_FOR_STOCK_PRODUCTS_ENABLED';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '0' WHERE name = 'FCS_SELF_SERVICE_MODE_TEST_MODE_ENABLED';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '1' WHERE name = 'FCS_CUSTOMER_CAN_SELECT_PICKUP_DAY';" >/dev/null || true
