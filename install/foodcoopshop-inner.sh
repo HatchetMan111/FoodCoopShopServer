@@ -607,9 +607,11 @@ init_database_if_needed() { # FRESH_VERSION
   if [ "${tables:-0}" = "0" ]; then
     info "Initialisiere Datenbank (de_DE, Migrationen, Seeds) – dauert 1–2 Minuten"
     patch_upstream_seed
-    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate -p Queue \
+    # --no-lock: Release-Code in /app gehört root; ohne das Flag scheitert der optionale
+    # Schema-Dump-Lock (Permission denied) und die Migration bricht mit Exit 1 ab.
+    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate -p Queue --no-lock \
       || die "Queue-Migrationen fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
-    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate \
+    compose exec -T -u application foodcoopshop-app bash bin/cake migrations migrate --no-lock \
       || die "Datenbank-Migrationen fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
     compose exec -T -u application foodcoopshop-app bash bin/cake seeds run InitDataSeed \
       || die "InitDataSeed fehlgeschlagen (Logs: docker compose logs foodcoopshop-app)"
