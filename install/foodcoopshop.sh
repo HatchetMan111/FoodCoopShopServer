@@ -652,7 +652,7 @@ push_and_run_inner() { # CTID PUBLIC_URL AUTO TZ_VALUE UPDATE_FLAG
     "UPDATE=${update_flag}"
   )
 
-  msg_info "Führe Installation im Container aus (Docker + FoodCoopShop, erster Lauf 5–10 Minuten)"
+  msg_info "Führe Installation im Container aus (Docker + FoodCoopShop, erster Lauf ca. 20–25 Minuten inkl. PHP-Build)"
   if ! pct exec "$ctid" -- env "${envs[@]}" \
       bash -c "set -o pipefail; bash /root/foodcoopshop-inner.sh 2>&1 | tee /var/log/foodcoopshop-setup.log" </dev/null
   then
