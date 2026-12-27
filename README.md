@@ -97,17 +97,95 @@ bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com
 3. **Homepage-Verwaltung → Einstellungen**: App-Name/App-E-Mail, ggf. Adresse, Bankdaten (IBAN/BIC/Halter und Zusatzinfos für Guthaben-Überweisungen), Steuersätze prüfen. Die Selbstbedienung ist bereits aktiviert; Foodcoop-spezifische Seed-Texte (Testbank, „Vereinsmitglied“, Abholzeiten) sind geleert.
 4. **Hersteller** und **Lagerprodukte** anlegen, Abholtage/Abholzeiten konfigurieren.
 5. Optional **SMTP** konfigurieren (`--smtp-*` oder `config/custom_config.php`), sonst schlagen Rechnungs-Mails fehl (die App bleibt nutzbar). SMTP-Passwort steht in `/run/secrets/email_pass` auf dem Host im Ordner `docker/secrets/email_pass.txt`.
-6. Selbstbedienung testen: `/selbstbedienung` (angemeldet) bzw. Startbutton auf der Loginseite; Mitglieds- und Produktkarten mit **Code39-Barcodes** drucken.
+6. Selbstbedienung testen: `/selbstbedienung` (angemeldet); Mitglieds- und Produktkarten mit **Code39-Barcodes** drucken. Optional Laufkundschaft-Button (Barzahlung) siehe unten.
 
-### Produkte anlegen und lokal im Markt verkaufen (Kurz-Workflow)
+### Produkte anlegen, Kunden anlegen und lokal im Markt verkaufen
 
-1. **Hersteller anlegen:** Admin → **Hersteller** → oben rechts **Neuen Hersteller erstellen** (z. B. den eigenen Betrieb). Im Zahnrad-Menü des Herstellers den **Standard-Steuersatz** setzen und für Lagerware die **erweiterte Lagerstandsverwaltung** aktivieren. Hersteller-Passwort: über „Passwort vergessen“ auf der Anmeldeseite (braucht funktionierendes SMTP) oder Produkte direkt als Admin anlegen.
-2. **Kategorien (optional):** Admin → **Kategorien**; „Alle Produkte“ existiert bereits.
-3. **Produkt anlegen:** Admin → **Hersteller** → Button **x Produkte** → **Neues Produkt** → Name/Beschreibung speichern → danach Steuersatz, Preis (pro Bestelleinheit oder nach Gewicht), Einheit/Variante, Menge, Kategorie und **Lagerprodukt** einstellen. Nur aktive Lagerprodukte erscheinen im Selbstbedienungsmodus.
-4. **Sichtbarkeit:** Standardmäßig sind Produkte und Preise nur für angemeldete Kunden sichtbar (`FCS_SHOW_PRODUCTS_FOR_GUESTS=0`, `FCS_SHOW_PRODUCT_PRICE_FOR_GUESTS=0`); das lässt sich in den Einstellungen ändern.
-5. **Kunden/Mitglieder:** Kunden registrieren sich über `/anmelden`; neue Konten sind standardmäßig inaktiv (`FCS_DEFAULT_NEW_MEMBER_ACTIVE=0`) und werden im Admin unter **Mitglieder** aktiviert. Guthaben aufladen (Überweisung oder Bar): Admin → **Mitglieder** → auf den Kontostand klicken → Aufladung buchen.
-6. **Einkauf vor Ort:** Tablet/Handy im Laden auf `/selbstbedienung` öffnen. Kunde meldet sich mit Mitgliedskarte (Code39, per USB-Scanner als Tastatur) oder E-Mail/Passwort an, scannt/tippt Produkte, schließt ab und nimmt die Ware mit. Der Betrag wird vom Guthaben abgezogen, der Lagerstand sinkt. Karten drucken: **Mitglieder** → Mitgliedskarten; **Produkte** → Produktkarten generieren (Code39). Kamera-Scan am Smartphone braucht HTTPS, USB-Scanner funktioniert auch über HTTP.
-7. **Laufkundschaft ohne Konto (optional):** Dafür einen gemeinsamen **Selbstbedienungs-Kunden** (Gruppe „Selbstbedienungs-Kunde“) anlegen und in `config/custom_config.php` unter `app.selfServiceLoginCustomers` einen Standort-Button (z. B. `['id' => 1, 'label' => 'Hofladen', 'customerId' => <id>]`) eintragen; solche Käufe werden als **Bar** geführt. Optional `app.selfServicePaymentTypes` für Hinweistexte (z. B. „Bitte an der Kasse bezahlen“) und `app.selfServiceEasyModeEnabled => true` setzen. Danach App/Cron neu starten. Standardmäßig ist der Mitglieder-Weg mit Guthaben eingerichtet.
+Ja – sobald ein Produkt **aktiv** ist, sehen und kaufen es Kunden im Shop bzw. im **Selbstbedienungsmodus** direkt im Laden. Es gibt zwei Wege: Kunden mit eigenem Konto (Standard, hier eingerichtet: Guthaben) und – optional – Laufkundschaft über einen gemeinsamen Selbstbedienungs-Kunden (Barzahlung).
+
+#### 1. Produkte einrichten
+
+Reihenfolge im Admin-Bereich:
+
+1. **Hersteller anlegen** (jedes Produkt gehört einem Hersteller):
+   - Admin → **Hersteller** → **Neuen Hersteller erstellen** (z. B. „Hofladen“ als eigenen Betrieb).
+   - Im Zahnrad-Menü des Herstellers den **Standard-Steuersatz** setzen (z. B. 7 % oder 19 %).
+   - Für Ware, die vor Ort im Regal liegt, die **erweiterte Lagerstandsverwaltung** aktivieren.
+   - Hersteller-Passwort: über „Passwort vergessen“ auf der Anmeldeseite (braucht funktionierendes SMTP) – oder Produkte direkt als Admin anlegen.
+2. **Kategorien** (optional): Admin → **Kategorien**; „Alle Produkte“ existiert bereits.
+3. **Produkt anlegen**:
+   - Admin → **Hersteller** → beim Hersteller auf **x Produkte** → **Neues Produkt**
+   - Name und Beschreibung eingeben, speichern.
+   - Danach das Produkt bearbeiten: **Steuersatz**, **Preis** (pro Stück/Einheit oder nach Gewicht), **Einheit/Variante**, **Menge**, **Kategorie**, **Status aktiv**.
+   - Wichtig für den Ladenverkauf: **„Lagerprodukt“** aktivieren. Nur aktive Lagerprodukte erscheinen im Selbstbedienungsmodus.
+   - Lagerstand: Bei Lagerprodukten kannst du die verfügbare Menge pflegen; sie sinkt bei jedem Selbstbedienungskauf. „Immer verfügbar“ ist eher für Vorbestellware gedacht.
+4. **Sichtbarkeit**:
+   - Aktive Produkte erscheinen im Shop für **angemeldete Kunden**.
+   - Standardmäßig sind Produkte und Preise für anonyme Gäste ausgeblendet (`FCS_SHOW_PRODUCTS_FOR_GUESTS=0`, `FCS_SHOW_PRODUCT_PRICE_FOR_GUESTS=0`). Für einen öffentlichen Schaukasten lässt sich das in den Einstellungen aktivieren.
+5. **Karten drucken** (für die Selbstbedienung):
+   - **Produktkarten** (Code39): Admin → **Produkte** → Produkte anhaken → **Produktkarten generieren**
+   - **Mitgliedskarten** (Code39): Admin → **Mitglieder** → Mitglieder anhaken → Karten generieren
+
+#### 2. Kunden anlegen und Guthaben aufladen
+
+1. Kunden registrieren sich selbst über `/anmelden` → **Registrierungsformular**.
+2. Neue Konten sind standardmäßig **inaktiv** (`FCS_DEFAULT_NEW_MEMBER_ACTIVE=0`). Der Admin aktiviert sie unter **Mitglieder**.
+3. Bezahlung im Standard-Setup (aktuell `paymentMethods = cashless`): **Guthaben**.
+   - Kunde überweist auf das Hofladen-Konto oder zahlt bar beim Betreiber.
+   - Der Admin bucht die Einzahlung: **Mitglieder** → auf den Kontostand des Kunden klicken → Aufladung buchen.
+   - IBAN/BIC/Halter und Zusatzinfos hinterlegst du vorher unter **Homepage-Verwaltung → Einstellungen**.
+4. **SMTP konfigurieren**, sonst funktionieren Passwort-vergessen-Mails (auch für Hersteller) und Benachrichtigungen nicht.
+
+#### 3. So kauft der Kunde lokal im Markt
+
+**Variante A – Kunden mit eigenem Konto (Standard, so ist es eingerichtet):**
+
+1. Im Laden steht ein Tablet oder PC mit Browser auf `http://<CT-IP>:8080/selbstbedienung` (oder der Kunde nutzt sein Handy).
+2. Der Kunde meldet sich an: per **Mitgliedskarte scannen** (USB-Barcode-Scanner fungiert als Tastatur) oder mit E-Mail/Passwort.
+3. Der Kunde scannt Produktkarten bzw. tippt Produkte an; sie landen sofort im Warenkorb.
+4. **Einkauf abschließen** → der Betrag wird vom Guthaben abgezogen, der Lagerstand sinkt, die Ware kann direkt mitgenommen werden.
+5. Bei Gewichtsprodukten trägt der Kunde das Gewicht vor dem Abschluss ein.
+
+Wichtig für den Scanner: Ein **USB-Barcode-Scanner funktioniert auch über HTTP im LAN**. Die **Smartphone-Kamera** als Scanner braucht HTTPS (Reverse Proxy), weil der Browser Kamerazugriff nur im Secure Context erlaubt.
+
+**Variante B – Laufkundschaft ohne eigenes Konto (optional, Barzahlung):**
+
+Dafür gibt es in FoodCoopShop den gemeinsamen **Selbstbedienungs-Kunden**. Auf CT 120 ist standardmäßig Variante A eingerichtet; Variante B ist Upstream-Konfiguration und nicht live getestet:
+
+1. Einen Kunden anlegen (lassen) und der Gruppe **„Selbstbedienungs-Kunde“** (Gruppe 2) zuordnen. Die Gruppe wird in der Mitglieder-Oberfläche nur angeboten, wenn `FCS_SEND_INVOICES_TO_CUSTOMERS=1` gesetzt ist; alternativ direkt in der DB setzen:
+   ```sql
+   UPDATE fcs_customer SET id_default_group = 2 WHERE email = 'laufkundschaft@example.de';
+   ```
+2. In `/opt/foodcoopshop/docker/config/custom_config.php` im `'app' => [...]`-Block eintragen (bestehende Schlüssel wie `paymentMethods`/`paypalMeUsername` ergänzen, nicht doppelt anlegen):
+
+   ```php
+   'selfServiceLoginCustomers' => [
+       ['id' => 1, 'label' => 'Hofladen', 'customerId' => 2], // customerId = ID des Selbstbedienungs-Kunden
+   ],
+   'selfServicePaymentTypes' => [
+       ['id' => 1, 'payment_type' => 'Bar', 'payment_text' => 'Bitte an der Kasse bezahlen.'],
+   ],
+   'selfServiceEasyModeEnabled' => true,
+   ```
+
+3. Danach App und Cron neu starten:
+
+   ```bash
+   pct exec 120 -- bash -c 'cd /opt/foodcoopshop/docker && docker compose -p foodcoopshop restart foodcoopshop-app foodcoopshop-cron'
+   ```
+
+4. Auf der Anmeldeseite erscheint dann ein großer Button **„Hofladen“**: Kunde klickt drauf, wählt Produkte, bestätigt – die Käufe werden als **Bar** unter dem gemeinsamen Konto geführt; das Geld landet in der Kasse/Vertrauenskasse. Mit `selfServiceEasyModeEnabled => true` zeigt der Abschluss einen Zahlungsauswahl-Dialog mit dem Text aus `selfServicePaymentTypes`; ohne diese Option läuft der normale Abschluss.
+
+**Wichtig zur Abgrenzung:** Das ist der Selbstbedienungsmodus für **Lagerprodukte**. Frischware mit Lieferrhythmus läuft weiterhin über **Vorbestellung + Abholtag** im normalen Shop (die Abholtag-Wahl ist aktiviert). Und weiterhin gilt: kein QR-Türzugang, kein Karten-/PayPal-Terminal, keine TSE – Bargeld oder Guthaben ja, Karte/PayPal-Checkout nein.
+
+#### 4. Kurzer Ablauf zum Start
+
+1. Admin-Login auf `http://<CT-IP>:8080/` (Test-Passwort zuerst ändern).
+2. SMTP und Bankdaten in den Einstellungen hinterlegen.
+3. Hersteller anlegen → erweiterte Lagerstandsverwaltung aktivieren.
+4. 1–2 Lagerprodukte anlegen, Preis/Steuer/Menge/Lagerprodukt setzen, aktiv schalten.
+5. Testkunde registrieren, aktivieren, Guthaben aufladen.
+6. Am Tablet `/selbstbedienung` öffnen und den Kauf einmal durchspielen; optional Produktkarten und Mitgliedskarten drucken.
 
 ### Nachträgliche Änderungen an SMTP / PayPal.me / Zahlungsarten
 
