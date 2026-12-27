@@ -94,10 +94,20 @@ bash -c "$(wget --no-cache --no-cookies -qLO - https://raw.githubusercontent.com
 
 1. `http://<CT-IP>:8080/` öffnen und mit dem Admin-Login aus der Installer-Ausgabe anmelden.
 2. **Admin-Passwort ändern** (Admin-Bereich → „Meine Daten“) und `admin.credentials` sichern/löschen.
-3. **Homepage-Verwaltung → Einstellungen**: App-Name/App-E-Mail, ggf. Adresse, Bankdaten (IBAN/BIC/Halter für Guthaben-Überweisungen), Steuersätze prüfen. Die Selbstbedienung ist bereits aktiviert.
+3. **Homepage-Verwaltung → Einstellungen**: App-Name/App-E-Mail, ggf. Adresse, Bankdaten (IBAN/BIC/Halter und Zusatzinfos für Guthaben-Überweisungen), Steuersätze prüfen. Die Selbstbedienung ist bereits aktiviert; Foodcoop-spezifische Seed-Texte (Testbank, „Vereinsmitglied“, Abholzeiten) sind geleert.
 4. **Hersteller** und **Lagerprodukte** anlegen, Abholtage/Abholzeiten konfigurieren.
 5. Optional **SMTP** konfigurieren (`--smtp-*` oder `config/custom_config.php`), sonst schlagen Rechnungs-Mails fehl (die App bleibt nutzbar). SMTP-Passwort steht in `/run/secrets/email_pass` auf dem Host im Ordner `docker/secrets/email_pass.txt`.
 6. Selbstbedienung testen: `/selbstbedienung` (angemeldet) bzw. Startbutton auf der Loginseite; Mitglieds- und Produktkarten mit **Code39-Barcodes** drucken.
+
+### Produkte anlegen und lokal im Markt verkaufen (Kurz-Workflow)
+
+1. **Hersteller anlegen:** Admin → **Hersteller** → oben rechts **Neuen Hersteller erstellen** (z. B. den eigenen Betrieb). Im Zahnrad-Menü des Herstellers den **Standard-Steuersatz** setzen und für Lagerware die **erweiterte Lagerstandsverwaltung** aktivieren. Hersteller-Passwort: über „Passwort vergessen“ auf der Anmeldeseite (braucht funktionierendes SMTP) oder Produkte direkt als Admin anlegen.
+2. **Kategorien (optional):** Admin → **Kategorien**; „Alle Produkte“ existiert bereits.
+3. **Produkt anlegen:** Admin → **Hersteller** → Button **x Produkte** → **Neues Produkt** → Name/Beschreibung speichern → danach Steuersatz, Preis (pro Bestelleinheit oder nach Gewicht), Einheit/Variante, Menge, Kategorie und **Lagerprodukt** einstellen. Nur aktive Lagerprodukte erscheinen im Selbstbedienungsmodus.
+4. **Sichtbarkeit:** Standardmäßig sind Produkte und Preise nur für angemeldete Kunden sichtbar (`FCS_SHOW_PRODUCTS_FOR_GUESTS=0`, `FCS_SHOW_PRODUCT_PRICE_FOR_GUESTS=0`); das lässt sich in den Einstellungen ändern.
+5. **Kunden/Mitglieder:** Kunden registrieren sich über `/anmelden`; neue Konten sind standardmäßig inaktiv (`FCS_DEFAULT_NEW_MEMBER_ACTIVE=0`) und werden im Admin unter **Mitglieder** aktiviert. Guthaben aufladen (Überweisung oder Bar): Admin → **Mitglieder** → auf den Kontostand klicken → Aufladung buchen.
+6. **Einkauf vor Ort:** Tablet/Handy im Laden auf `/selbstbedienung` öffnen. Kunde meldet sich mit Mitgliedskarte (Code39, per USB-Scanner als Tastatur) oder E-Mail/Passwort an, scannt/tippt Produkte, schließt ab und nimmt die Ware mit. Der Betrag wird vom Guthaben abgezogen, der Lagerstand sinkt. Karten drucken: **Mitglieder** → Mitgliedskarten; **Produkte** → Produktkarten generieren (Code39). Kamera-Scan am Smartphone braucht HTTPS, USB-Scanner funktioniert auch über HTTP.
+7. **Laufkundschaft ohne Konto (optional):** Dafür einen gemeinsamen **Selbstbedienungs-Kunden** (Gruppe „Selbstbedienungs-Kunde“) anlegen und in `config/custom_config.php` unter `app.selfServiceLoginCustomers` einen Standort-Button (z. B. `['id' => 1, 'label' => 'Hofladen', 'customerId' => <id>]`) eintragen; solche Käufe werden als **Bar** geführt. Optional `app.selfServicePaymentTypes` für Hinweistexte (z. B. „Bitte an der Kasse bezahlen“) und `app.selfServiceEasyModeEnabled => true` setzen. Danach App/Cron neu starten. Standardmäßig ist der Mitglieder-Weg mit Guthaben eingerichtet.
 
 ### Nachträgliche Änderungen an SMTP / PayPal.me / Zahlungsarten
 
@@ -174,6 +184,7 @@ Das Update merkt sich die Ziel-URL aus `install.env`; mit `--public-url` kann si
 - **Update-Test:** veröffentlichter One-Liner mit `CTID=120 … -- --update` → **Exit 0** (Dauer 1,5 min). Version bleibt 4.3.1; manuelles Backup vor Update unter `/var/backups/foodcoopshop-backup/manual` erstellt (`db_2026-12-26_22-02.sql.zst`, `files_2026-12-26_22-02.tar.zst`). SHA-256 von `admin.credentials`, `install.env`, `custom_config.php`, `credentials.php` und allen 5 Secret-Dateien **vor/nach Update identisch**; DB weiterhin 59 Konfigurationen / 1 Kunde; Admin-Login und UI-Check danach grün.
 - **Status-Test:** veröffentlichter One-Liner mit `CTID=120 … -- --status` → **Exit 0**, Zustand running, Service active, Health 200, Startseite 200, 5 Dienste running.
 - **Disk nach Installation/Update:** 4,6 GB von 12 GB belegt (41 %).
+- **Nachtrag 27.12.2026:** Installer leert zusätzlich `FCS_BANK_ACCOUNT_DATA` (österreichischer Testbank-Seed) sowie die Foodcoop-Seed-Texte `FCS_REGISTRATION_INFO_TEXT`, `FCS_RIGHT_INFO_BOX_HTML` und `FCS_DELIVERY_DETAILS_FOR_MANUFACTURERS`; auf CT 120 per SQL nachgezogen. Mock-Harness danach 157 Host-/123 Inner-Tests grün; keine weitere Logikänderung.
 
 ### UI-Check (Playwright/Chromium gegen die Live-Instanz)
 

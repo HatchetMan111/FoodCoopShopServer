@@ -634,7 +634,9 @@ init_database_if_needed() { # FRESH_VERSION
     db_query "UPDATE fcs_configuration SET value = '1' WHERE name = 'FCS_CUSTOMER_CAN_SELECT_PICKUP_DAY';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '0' WHERE name = 'FCS_FOODCOOPS_MAP_ENABLED';" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '0' WHERE name = 'FCS_SHOW_FOODCOOPSHOP_BACKLINK';" >/dev/null || true
-    db_query "UPDATE fcs_configuration SET value = '' WHERE name IN ('FCS_BANK_ACCOUNT_IBAN', 'FCS_BANK_ACCOUNT_BIC', 'FCS_BANK_ACCOUNT_HOLDER');" >/dev/null || true
+    db_query "UPDATE fcs_configuration SET value = '' WHERE name IN ('FCS_BANK_ACCOUNT_IBAN', 'FCS_BANK_ACCOUNT_BIC', 'FCS_BANK_ACCOUNT_HOLDER', 'FCS_BANK_ACCOUNT_DATA');" >/dev/null || true
+    # Foodcoop-spezifische Seed-Texte leeren (Hofladen-Betreiber setzt eigene Texte in der UI).
+    db_query "UPDATE fcs_configuration SET value = '' WHERE name IN ('FCS_REGISTRATION_INFO_TEXT', 'FCS_RIGHT_INFO_BOX_HTML', 'FCS_DELIVERY_DETAILS_FOR_MANUFACTURERS');" >/dev/null || true
     db_query "UPDATE fcs_configuration SET value = '19,00' WHERE name = 'FCS_DEPOSIT_TAX_RATE';" >/dev/null || true
     ok "Datenbank initialisiert (FoodCoopShop ${fresh_version:-aktuell})"
   else
